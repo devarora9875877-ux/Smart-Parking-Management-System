@@ -7,12 +7,16 @@ public class ParkingManager {
     private int ticketCounter;
 
     public ParkingManager(ParkingLot parkingLot) {
+        if (parkingLot == null) {
+            throw new IllegalArgumentException("A parking lot is required.");
+        }
         this.parkingLot = parkingLot;
         activeTickets = new ArrayList<ParkingTicket>();
         ticketCounter = 1;
     }
 
-    public ParkingTicket parkVehicle(Vehicle vehicle) {
+    // All gates share this manager. Check, allocate and issue a ticket together.
+    public synchronized ParkingTicket parkVehicle(Vehicle vehicle) {
         if (vehicle == null || isBlank(vehicle.getRegistrationNumber())
                 || isBlank(vehicle.getBrand()) || isBlank(vehicle.getVehicleName())) {
             return null;
@@ -39,7 +43,7 @@ public class ParkingManager {
         return ticket;
     }
 
-    public ParkingTicket exitVehicle(String registrationNumber) {
+    public synchronized ParkingTicket exitVehicle(String registrationNumber) {
         int ticketIndex = findTicketIndex(registrationNumber);
         if (ticketIndex == -1) {
             return null;
@@ -52,7 +56,7 @@ public class ParkingManager {
         return ticket;
     }
 
-    public ParkingTicket searchParkedVehicle(String registrationNumber) {
+    public synchronized ParkingTicket searchParkedVehicle(String registrationNumber) {
         int ticketIndex = findTicketIndex(registrationNumber);
         if (ticketIndex == -1) {
             return null;
@@ -79,7 +83,7 @@ public class ParkingManager {
         return text == null || text.trim().isEmpty();
     }
 
-    public void displayActiveTickets() {
+    public synchronized void displayActiveTickets() {
         if (activeTickets.isEmpty()) {
             System.out.println("No active parking tickets.");
         }
@@ -88,7 +92,7 @@ public class ParkingManager {
         }
     }
 
-    public void displayParkingStatus() {
+    public synchronized void displayParkingStatus() {
         parkingLot.displayParkingStatus();
     }
 }

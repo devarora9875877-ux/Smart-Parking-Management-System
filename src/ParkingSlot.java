@@ -4,8 +4,17 @@ public class ParkingSlot {
     private Vehicle parkedVehicle;
 
     public ParkingSlot(String slotId, String slotType) {
-        this.slotId = slotId;
-        this.slotType = slotType;
+        if (slotId == null || slotId.trim().isEmpty()) {
+            throw new IllegalArgumentException("Slot ID is required.");
+        }
+        if ("Car".equalsIgnoreCase(slotType)) {
+            this.slotType = "Car";
+        } else if ("Bike".equalsIgnoreCase(slotType)) {
+            this.slotType = "Bike";
+        } else {
+            throw new IllegalArgumentException("Slot type must be Car or Bike.");
+        }
+        this.slotId = slotId.trim();
         this.parkedVehicle = null;
     }
 
@@ -17,15 +26,15 @@ public class ParkingSlot {
         return slotType;
     }
 
-    public boolean isAvailable() {
+    public synchronized boolean isAvailable() {
         return parkedVehicle == null;
     }
 
-    public Vehicle getParkedVehicle() {
+    public synchronized Vehicle getParkedVehicle() {
         return parkedVehicle;
     }
 
-    public boolean parkVehicle(Vehicle vehicle) {
+    public synchronized boolean parkVehicle(Vehicle vehicle) {
         if (vehicle == null || !isAvailable()) {
             return false;
         }
@@ -37,11 +46,11 @@ public class ParkingSlot {
         return true;
     }
 
-    public void removeVehicle() {
+    public synchronized void removeVehicle() {
         parkedVehicle = null;
     }
 
-    public void displaySlotDetails() {
+    public synchronized void displaySlotDetails() {
         if (isAvailable()) {
             System.out.println(slotId + " (" + slotType + ") - Available");
         } else {
