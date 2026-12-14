@@ -1,74 +1,112 @@
-import java.util.ArrayList;
+import java.sql.SQLException;
+import java.sql.SQLIntegrityConstraintViolationException;
+import java.util.List;
 
 public class VehicleRegistry {
-
-    private ArrayList<Vehicle> vehicles;
-    private ArrayList<Customer> customers;
-
-    public VehicleRegistry() {
-        vehicles = new ArrayList<>();
-        customers = new ArrayList<>();
-    }
+    private final VehicleRepository vehicleRepository = new VehicleRepository();
+    private final CustomerRepository customerRepository = new CustomerRepository();
 
     public boolean registerVehicle(Vehicle vehicle) {
-        for (Vehicle existingVehicle : vehicles) {
-            if (existingVehicle.getRegistrationNumber()
-                    .equalsIgnoreCase(vehicle.getRegistrationNumber())) {
-                return false;
-            }
+        if (vehicle == null
+                || isBlank(vehicle.getRegistrationNumber())
+                || isBlank(vehicle.getBrand())
+                || isBlank(vehicle.getVehicleName())) {
+            return false;
         }
 
-        vehicles.add(vehicle);
-        return true;
+        String type = vehicle.getVehicleType();
+        if (!"Car".equalsIgnoreCase(type) && !"Bike".equalsIgnoreCase(type)) {
+            System.out.println("Unsupported vehicle type: " + type);
+            return false;
+        }
+
+        try {
+            return vehicleRepository.insert(vehicle);
+        } catch (SQLIntegrityConstraintViolationException e) {
+            System.out.println("That registration number is already registered.");
+            return false;
+        } catch (SQLException e) {
+            System.out.println("Database error: " + e.getMessage());
+            return false;
+        }
     }
 
-    public void registerCustomer(Customer customer) {
-        customers.add(customer);
+    public boolean registerCustomer(Customer customer) {
+        if (customer == null
+                || customer.getVehicle() == null
+                || isBlank(customer.getVehicle().getRegistrationNumber())
+                || isBlank(customer.getName())
+                || isBlank(customer.getPhoneNumber())) {
+            return false;
+        }
+
+        try {
+            return customerRepository.insert(customer);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Database error while registering the customer.", e);
+        }
     }
 
     public Vehicle searchVehicle(String registrationNumber) {
-        for (Vehicle vehicle : vehicles) {
-            if (vehicle.getRegistrationNumber()
-                    .equalsIgnoreCase(registrationNumber)) {
-                return vehicle;
-            }
+        if (isBlank(registrationNumber)) {
+            return null;
         }
 
-        return null;
+        try {
+            return vehicleRepository.findByRegistrationNumber(registrationNumber);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Database error while searching for a vehicle.", e);
+        }
     }
 
     public boolean removeVehicle(String registrationNumber) {
-        Vehicle vehicle = searchVehicle(registrationNumber);
-
-        if (vehicle != null) {
-            vehicles.remove(vehicle);
-            return true;
+        if (isBlank(registrationNumber)) {
+            return false;
         }
 
-        return false;
+        try {
+            return vehicleRepository.delete(registrationNumber);
+        } catch (SQLIntegrityConstraintViolationException e) {
+            System.out.println(
+                    "Cannot remove this vehicle because a customer is linked to it.");
+            return false;
+        } catch (SQLException e) {
+            System.out.println("Database error: " + e.getMessage());
+            return false;
+        }
     }
 
     public void displayAllVehicles() {
-        if (vehicles.isEmpty()) {
-            System.out.println("No vehicles registered.");
-            return;
-        }
-
-        for (Vehicle vehicle : vehicles) {
-            vehicle.displayDetails();
-            System.out.println("--------------------");
+        try {
+            List<Vehicle> vehicles = vehicleRepository.findAll();
+            if (vehicles.isEmpty()) {
+                System.out.println("No vehicles registered.");
+            }
+            for (Vehicle vehicle : vehicles) {
+                vehicle.displayDetails();
+                System.out.println("--------------------");
+            }
+        } catch (SQLException | IllegalStateException e) {
+            System.out.println("Database error: " + e.getMessage());
         }
     }
 
     public void displayAllCustomers() {
-        if (customers.isEmpty()) {
-            System.out.println("No customers registered.");
-            return;
+        try {
+            List<Customer> customers = customerRepository.findAll();
+            if (customers.isEmpty()) {
+                System.out.println("No customers registered.");
+            }
+            for (Customer customer : customers) {
+                customer.displayCustomerDetails();
+                System.out.println("--------------------");
+            }
+        } catch (SQLException | IllegalStateException e) {
+            throw new IllegalStateException("Database error while listing customers.", e);
         }
+    }
 
-        for (Customer customer : customers) {
-            customer.displayCustomerDetails();
-            System.out.println("--------------------");
-        }
+    private boolean isBlank(String text) {
+        return text == null || text.trim().isEmpty();
     }
 }

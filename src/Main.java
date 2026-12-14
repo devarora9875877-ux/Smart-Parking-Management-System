@@ -2,6 +2,15 @@ import java.util.Scanner;
 
 public class Main {
 
+    private static Integer readInteger(Scanner sc, String errorMessage) {
+        try {
+            return Integer.parseInt(sc.nextLine().trim());
+        } catch (NumberFormatException e) {
+            System.out.println(errorMessage);
+            return null;
+        }
+    }
+
     public static void main(String[] args) {
 
         VehicleRegistry registry = new VehicleRegistry();
@@ -9,7 +18,8 @@ public class Main {
 
         Scanner sc = new Scanner(System.in);
 
-        int choice;
+        String menuError = "Invalid choice. Enter a number from 1 to 7.";
+        Integer choice;
 
         do {
 
@@ -23,8 +33,9 @@ public class Main {
             System.out.println("7. Continue to Parking Module");
             System.out.print("Enter Choice: ");
 
-            choice = sc.nextInt();
-            sc.nextLine();
+            if (!sc.hasNextLine()) return;
+            choice = readInteger(sc, menuError);
+            if (choice == null) continue;
 
             switch (choice) {
 
@@ -59,8 +70,9 @@ public class Main {
                 case 2:
 
                     System.out.print("Enter Customer ID: ");
-                    int id = sc.nextInt();
-                    sc.nextLine();
+                    if (!sc.hasNextLine()) return;
+                    Integer id = readInteger(sc, "Invalid customer ID. Enter a whole number.");
+                    if (id == null) break;
 
                     System.out.print("Enter Customer Name: ");
                     String name = sc.nextLine();
@@ -71,7 +83,13 @@ public class Main {
                     System.out.print("Enter Registered Vehicle Number: ");
                     String vehicleNo = sc.nextLine();
 
-                    Vehicle customerVehicle = registry.searchVehicle(vehicleNo);
+                    Vehicle customerVehicle;
+                    try {
+                        customerVehicle = registry.searchVehicle(vehicleNo);
+                    } catch (IllegalStateException e) {
+                        System.out.println(e.getMessage() + " Please try again later.");
+                        break;
+                    }
 
                     if (customerVehicle == null) {
                         System.out.println("Vehicle not found. Register vehicle first.");
@@ -126,7 +144,7 @@ public class Main {
 
             }
 
-        } while (choice != 7);
+        } while (choice == null || choice != 7);
 
         System.out.println("\n--- Initializing Parking Lot ---");
 
@@ -137,7 +155,7 @@ public class Main {
         ParkingManager parkingManager = new ParkingManager(parkingLot);
         ParkingHistory history = new ParkingHistory();
 
-        int parkingChoice;
+        Integer parkingChoice;
 
         do {
 
@@ -151,8 +169,9 @@ public class Main {
             System.out.println("7. Back");
             System.out.print("Enter Choice: ");
 
-            parkingChoice = sc.nextInt();
-            sc.nextLine();
+            if (!sc.hasNextLine()) return;
+            parkingChoice = readInteger(sc, menuError);
+            if (parkingChoice == null) continue;
 
             switch (parkingChoice) {
 
@@ -161,7 +180,13 @@ public class Main {
                     System.out.print("Enter Vehicle Registration Number: ");
                     String parkNo = sc.nextLine();
 
-                    Vehicle vehicle = registry.searchVehicle(parkNo);
+                    Vehicle vehicle;
+                    try {
+                        vehicle = registry.searchVehicle(parkNo);
+                    } catch (IllegalStateException e) {
+                        System.out.println(e.getMessage() + " Please try again later.");
+                        break;
+                    }
 
                     if (vehicle == null) {
 
@@ -307,7 +332,7 @@ public class Main {
 
             }
 
-        } while (parkingChoice != 7);
+        } while (parkingChoice == null || parkingChoice != 7);
 
         sc.close();
     }

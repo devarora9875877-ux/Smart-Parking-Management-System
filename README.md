@@ -1,5 +1,47 @@
 # Smart Parking Management System
 
+## Run in VS Code
+
+Open the folder containing `src`, `database` and this README. Install a JDK (for example, JDK 21) and start MySQL Server. Run the commands below from the project root in the VS Code PowerShell terminal.
+
+### Set up MySQL
+
+Run `mysql -u YOUR_USERNAME -p` with a MySQL account that can create databases and tables. Enter the password at the prompt. In the MySQL client, run
+
+```sql
+SOURCE database/smart_parking.sql
+SHOW TABLES;
+exit
+```
+
+The script creates and selects the `smart_parking` database and creates the `vehicles` and `customers` tables. Alternatively, open the script in MySQL Workbench and execute the entire file.
+
+### Configure the driver and login
+
+1. Check for a MySQL Connector/J JAR in `lib/`. If missing, [download Connector/J](https://dev.mysql.com/downloads/connector/j/), choose the platform-independent archive, extract it and copy the `mysql-connector-j-*.jar` file into `lib/`. In VS Code, check **Java Projects > Referenced Libraries** for the JAR.
+2. For local testing, replace `YOUR_USERNAME` and `YOUR_PASSWORD` in `src/DatabaseConnection.java` with your local MySQL login. The default server is `localhost:3306`. The application and `ConnectionTest` both call `DatabaseConnection.getConnection()`. Leave `ConnectionTest.java` unchanged. The current code does not read `db.properties`.
+3. **Restore both placeholders before staging.** Review the file in Source Control to ensure no local credentials are included.
+
+### Compile and launch
+
+```powershell
+New-Item -ItemType Directory -Force out | Out-Null
+javac -cp "lib/*" -d out src/*.java
+java -cp "out;lib/*" ConnectionTest
+```
+
+After the connection succeeds, start the console application.
+
+```powershell
+java -cp "out;lib/*" Main
+```
+
+Choose option 7 in the registration menu to continue to parking.
+
+---
+
+> The following notes, menu examples and tests describe the earlier Evaluation 1 version. The current registry stores vehicles and customers in MySQL.
+
 ## Member 2 · Parking Management · Evaluation 1
 
 The console application starts with two floors. Each floor has three car slots and three bike slots. You can register a vehicle, park it, look up its active ticket, record its exit, and see the current occupancy.
@@ -146,35 +188,6 @@ The manager connects the parking layout with the list of tickets for vehicles cu
 For example, the first three cars get `F1-01`, `F1-02`, and `F1-03`. The fourth gets `F2-01`. If all six car slots are occupied, another car is refused even if a bike space is available.
 
 The object relationships are `Main → ParkingManager → ParkingLot → ParkingFloor → ParkingSlot`. `ParkingManager` also stores the active `ParkingTicket` objects. Each ticket holds its own `Vehicle` reference and the assigned `ParkingSlot` reference.
-
-## Compile and run in VS Code
-
-1. Install a JDK, such as JDK 21. Check that `javac -version` and `java -version` run in your terminal.
-2. Extract the project and open the **SmartParkingManagementSystem** folder in VS Code using **File > Open Folder**.
-3. Put Member 1’s `Vehicle.java`, `Car.java`, and `Bike.java` directly in `src` beside the six supplied files. These three files are required for this version to compile. All files use the default package.
-4. Open **Terminal > New Terminal** in VS Code. From the project folder, run these commands. Create `out` once.
-
-```sh
-mkdir out
-javac -d out -sourcepath src src/Main.java
-java -cp out Main
-```
-
-`javac` finds the classes referenced by `Main` in `src` and puts the compiled `.class` files in `out`. Run the last two commands again after editing a source file. In the menu, use option 1 to register a vehicle before using option 3 to park it.
-
-## Connect the other members’ code
-
-### Member 1 · Vehicle registry
-
-1. Confirm the actual registry constructor, method signatures, return values, and duplicate-registration behavior with Member 1. The proposed calls are `registerVehicle(Vehicle vehicle)`, `searchVehicle(String registrationNumber)`, and `displayAllVehicles()`.
-2. In `Main`, replace `registeredVehicles` with the team’s `VehicleRegistry` object and pass it into the menu methods that need it. Send newly created `Car` and `Bike` objects to `registerVehicle`. Keep the existing form input and use the registry’s result to report success or a duplicate.
-3. Use `displayAllVehicles()` for option 2 and `searchVehicle(registrationNumber)` to obtain the `Vehicle` for option 3. Remove the temporary list and its list-specific lookup and display methods after switching to the registry.
-
-### Member 3 · Billing and history
-
-1. Confirm the signatures for `Billing.calculateFee(ParkingTicket ticket)` and `ParkingHistory.addRecord(ParkingTicket ticket)`, including constructors, static versus instance methods, and return types.
-2. In `Main.exitParkedVehicle()`, use the returned ticket inside the success branch. Pass that ticket to the confirmed billing and history methods and display the fee as required by the team.
-3. Recompile with the team’s source files and run a complete registration → parking → exit → billing/history scenario. Keep the team’s entry point in this single `Main.java`.
 
 ## Sample console output
 
