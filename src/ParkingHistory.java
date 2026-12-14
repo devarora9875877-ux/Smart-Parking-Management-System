@@ -1,37 +1,36 @@
-import java.util.ArrayList;
+import java.sql.SQLException;
+import java.util.List;
 
 public class ParkingHistory {
 
-    private ArrayList<String> records;
+    private final HistoryRepository repository;
 
     public ParkingHistory() {
-        records = new ArrayList<>();
+        repository = new HistoryRepository();
     }
 
-    public void addRecord(String vehicleNumber, String vehicleType,
-                          int hours, double amount) {
-
-        String record = "Vehicle: " + vehicleNumber
-                + ", Type: " + vehicleType
-                + ", Hours: " + hours
-                + ", Amount: Rs. " + amount;
-
-        records.add(record);
-
-        System.out.println("Parking record added successfully!");
+    public void displayHistory() throws SQLException {
+        displayRecords(repository.getAllHistory());
     }
 
-    public void displayHistory() {
+    public void displayHistoryByVehicleType(String vehicleType)
+            throws SQLException, ParkingException {
+        displayRecords(repository.getHistoryByVehicleType(vehicleType));
+    }
 
+    public void displayTotalRevenue() throws SQLException {
+        System.out.printf("Total simulated revenue: Rs. %.2f%n", repository.getTotalRevenue());
+    }
+
+    private void displayRecords(List<String> records) {
         System.out.println("----- PARKING HISTORY -----");
-
         if (records.isEmpty()) {
             System.out.println("No parking records found.");
+            return;
         }
-        else {
-            for (String record : records) {
-                System.out.println(record);
-            }
+
+        for (String record : records) {
+            System.out.println(record);
         }
     }
 }

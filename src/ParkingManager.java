@@ -44,13 +44,25 @@ public class ParkingManager {
     }
 
     public synchronized ParkingTicket exitVehicle(String registrationNumber) {
+        return exitVehicle(registrationNumber, LocalDateTime.now());
+    }
+
+    // Billing and parking must use the same exit time for this visit.
+    public synchronized ParkingTicket exitVehicle(String registrationNumber, LocalDateTime exitTime) {
+        if (exitTime == null) {
+            return null;
+        }
+
         int ticketIndex = findTicketIndex(registrationNumber);
         if (ticketIndex == -1) {
             return null;
         }
 
         ParkingTicket ticket = activeTickets.get(ticketIndex);
-        ticket.setExitTime(LocalDateTime.now());
+        if (exitTime.isBefore(ticket.getEntryTime())) {
+            return null;
+        }
+        ticket.setExitTime(exitTime);
         ticket.getParkingSlot().removeVehicle();
         activeTickets.remove(ticketIndex);
         return ticket;
