@@ -38,6 +38,59 @@ java -cp "out;lib/*" Main
 
 Choose option 7 in the registration menu to continue to parking.
 
+## Member 2 · Concurrent parking gates
+
+Run the demo from the project root with a JDK. The default run uses two sample cars and one bike in a fresh one-floor lot. It works offline.
+
+```sh
+javac -d out src/*.java
+java -cp out ParkingSimulation
+```
+
+To use **three distinct existing registrations**, complete the MySQL setup above and substitute three real plates in the command for your operating system.
+
+```sh
+# macOS or Linux
+java -cp "out:lib/*" ParkingSimulation PB01AB1234 PB02AB1234 PB03AB1234
+
+# Windows PowerShell
+java -cp "out;lib/*" ParkingSimulation PB01AB1234 PB02AB1234 PB03AB1234
+```
+
+The simulation looks up the three vehicles through `VehicleRegistry.searchVehicle()` before starting the threads. This uses Member 1's `VehicleRepository` and `DatabaseConnection`. Missing or repeated registrations stop the demo. A failed lookup due to a database error also stops it. The demo only reads registration data. Active tickets, slot occupancy and the ticket counter live in memory for one run while the team decides on MySQL persistence.
+
+### What the demo checks
+
+Four `ParkingGate` tasks wait together at a `CyclicBarrier`. The executor provides four threads so every task can reach that barrier. Gates 1 and 2 request the first vehicle. Gates 3 and 4 request the other two vehicles.
+
+All gates use **one ParkingManager for the lot**. Its synchronized `parkVehicle` method holds the same lock from the duplicate check through slot selection, parking, ticket creation and counter update. The next gate therefore sees the previous booking. Exit and active ticket lookups use the same lock. This protects gates sharing that manager in one Java process.
+
+One possible run looks like this. Gate order in the printout follows submission order. Either of the first two gates can win, and ticket numbers depend on which thread entered the manager first.
+
+```text
+Gate 1 | PB01AB1234 | T1 | F1-01
+Gate 2 | PB01AB1234 | rejected
+Gate 3 | PB02AB1234 | T3 | F1-02
+Gate 4 | PB03AB1234 | T2 | F1-04
+PASS: 4 requests, 3 unique tickets, 3 occupied slots, 1 duplicate rejected.
+```
+
+Each `Future.get()` returns that gate's result. The simulation checks unique ticket and slot IDs, the vehicle in each slot, the manager's active ticket for each successful plate and the occupied count. A mismatch throws an exception. Repeating the demo should always give the same PASS totals.
+
+### Parking checklist
+
+Use a fresh two-floor lot with one manager for the following checks. With the console, register vehicles first, then enter the parking menu. Constructor checks can be run directly from a Java scratch file.
+
+| Case | Action | Expected result |
+| --- | --- | --- |
+| Normal entry | Park one car and one bike. | T1 uses F1-01 and T2 uses F1-04. Ten spaces remain. |
+| Bad inputs | Construct floor 0 or -1, a blank slot ID, or a slot of type Truck. Try adding floor 1 twice. | Invalid constructors throw `IllegalArgumentException`. Adding a duplicate floor returns false. |
+| Invalid vehicle | Pass null or an unsupported vehicle type to the manager. Try a bike in a car slot or a second car in an occupied slot. | The manager returns null or the slot returns false. Occupancy stays unchanged. |
+| Duplicate | Submit the same plate twice, varying case or surrounding spaces. | Only one ticket is active for that plate. |
+| Capacity | Park six cars, then attempt a seventh. Fill all six bike spaces and try another bike. | Car four gets F2-01. Car seven fails even with bike spaces free. At 12 occupied, another bike fails too. |
+| Exit and reuse | Exit a parked car, exit it again, then park another car with only that space free. | The first exit records the time. The second returns null. The new ticket uses the freed space and the old ticket still identifies the original car. |
+| Simultaneous gates | Run `ParkingSimulation` several times. | Exactly one of gates 1 and 2 is rejected. Each successful ticket has a unique space and the run prints PASS. |
+
 ---
 
 > The following notes, menu examples and tests describe the earlier Evaluation 1 version. The current registry stores vehicles and customers in MySQL.
