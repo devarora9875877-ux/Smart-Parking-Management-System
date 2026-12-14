@@ -38,6 +38,38 @@ java -cp "out;lib/*" Main
 
 Choose option 7 in the registration menu to continue to parking.
 
+### Check all three modules on macOS or Linux
+
+Run these commands from the project folder with JDK 21. The first three programs work without a database.
+
+```sh
+javac --release 21 -cp "lib/*" -d out src/*.java tests/*.java
+java -cp "out:lib/*" Member2Tests
+java -cp "out:lib/*" ParkingSimulation
+java -cp "out:lib/*" Member3Tests
+```
+
+After setting up the database and login above, run the connection check and the full menu.
+
+```sh
+java -cp "out:lib/*" ConnectionTest
+java -cp "out:lib/*" Main
+```
+
+### Local integration results
+
+The combined code compiled and passed the parking and billing tests on JDK 21 and 27. The console workflow ran on JDK 27 with an isolated MariaDB 11.4.5 server, the project SQL and MySQL Connector/J. JDK 21 also read the saved history. The team's own MySQL login still needs verification.
+
+| Check | Observed result |
+| --- | --- |
+| Parking and billing | Two gates competed for the last car space. One succeeded. A visit of one hour and one second used two billable hours. The ticket kept the exact time used for billing. |
+| Gate simulation | On each JDK, 100 offline runs and a run using the shared registry produced three distinct tickets and spaces for four requests. A separate stress test repeated the race for the last car space 250 times with ten gates. Only one gate succeeded each time. |
+| Registration and payment | Registered two cars, one bike and a customer. A duplicate registration was rejected. An invalid payment kept the car parked. UPI, cash and card payments completed three visits and released all 12 spaces. |
+| Failed history write | Forcing the final insert to fail left the vehicle parked. The transaction left zero new ticket, payment or history rows. |
+| Restart | Three completed visits and Rs. 250 remained visible after restarting the application. Another visit reused the display ID T1 with a new database ID and raised the total to Rs. 350. |
+
+Active tickets and occupied spaces are held in memory. Complete the visit before closing the application to save it. Parking option 9 currently exits the application even though it says **Back**. A vehicle with saved visits cannot be removed, even if the message mentions only a linked customer.
+
 ## Member 2 · Concurrent parking gates
 
 Run the demo from the project root with a JDK. The default run uses two sample cars and one bike in a fresh one-floor lot. It works offline.
@@ -377,16 +409,16 @@ java -cp "out;lib/*" Member3Tests --test-db-failure
 
 That optional check uses a unique, unregistered test vehicle. It expects the save to fail and verifies that the payment remains `Pending` and the ticket remains active. It can pass when the server is unreachable or when the configured schema correctly rejects the unregistered vehicle.
 
-**Results from this project review:**
+**Member 3 test results**
 
 | Check | Observed result |
 | --- | --- |
 | Compile all source and test classes with JDK 21 | Passed. |
 | `Member3Tests` | Passed: 32 checks, including under one hour, exactly one hour, and just over one hour. |
-| `Member3Tests --test-db-failure` | Passed: 36 checks. The test observed `Communications link failure`; payment stayed pending and the ticket stayed active. |
-| Successful MySQL save and restart | Not verified here because no MySQL server was reachable and `DatabaseConnection.java` still contains Member 1's username/password placeholders. |
+| `Member3Tests --test-db-failure` | All 36 checks passed. The isolated database rejected an unregistered vehicle through its foreign key. Payment stayed pending and the ticket stayed active. |
+| Successful MySQL save and restart | Pending on the team's MySQL server. See the local integration results above for the MariaDB run. |
 
-**Database setup and persistence verification:** Run `database/smart_parking.sql` before using payment or history. Configure the existing `DatabaseConnection` with local credentials. After a successful simulated payment, close and restart the application and choose **Display Parking History** or **Display Total Revenue** to verify that the saved rows remain. The failure path was exercised, but a successful commit and restart test must be run on the team's configured MySQL server. Do not describe persistence across restart as integration-tested until that check has been performed.
+To repeat the persistence check on MySQL, run `database/smart_parking.sql` and configure the existing `DatabaseConnection` with local credentials. After a successful simulated payment, close and restart the application and choose **Display Parking History** or **Display Total Revenue** to verify that the saved rows remain.
 
 ### Simple viva explanations
 
