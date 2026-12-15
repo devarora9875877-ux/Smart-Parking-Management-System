@@ -31,7 +31,6 @@ public class ParkingFloor {
     }
 
     public ParkingSlot[][] getSlots() {
-        // Callers can inspect the slots without replacing cells in this floor.
         ParkingSlot[][] copy = new ParkingSlot[slots.length][];
         for (int row = 0; row < slots.length; row++) {
             copy[row] = slots[row].clone();

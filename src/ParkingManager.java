@@ -47,7 +47,6 @@ public class ParkingManager {
         return exitVehicle(registrationNumber, LocalDateTime.now());
     }
 
-    // Billing and parking must use the same exit time for this visit.
     public synchronized ParkingTicket exitVehicle(String registrationNumber, LocalDateTime exitTime) {
         if (exitTime == null) {
             return null;
