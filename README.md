@@ -19,8 +19,8 @@ The script creates and selects the `smart_parking` database and creates the `veh
 ### Configure the driver and login
 
 1. Check for a MySQL Connector/J JAR in `lib/`. If missing, [download Connector/J](https://dev.mysql.com/downloads/connector/j/), choose the platform-independent archive, extract it and copy the `mysql-connector-j-*.jar` file into `lib/`. In VS Code, check **Java Projects > Referenced Libraries** for the JAR.
-2. For local testing, replace `YOUR_USERNAME` and `YOUR_PASSWORD` in `src/DatabaseConnection.java` with your local MySQL login. The default server is `localhost:3306`. The application and `ConnectionTest` both call `DatabaseConnection.getConnection()`. Leave `ConnectionTest.java` unchanged. The current code does not read `db.properties`.
-3. **Restore both placeholders before staging.** Review the file in Source Control to ensure no local credentials are included.
+2. Make a copy of `db.properties.example` named `db.properties` beside the README. Enter your local MySQL username and password in that copy. Change the URL only if you use a different server, port or database. In a properties file, write each literal backslash as two backslashes.
+3. Run Java from the project folder. Both `ConnectionTest` and the application use `DatabaseConnection.getConnection()`. Git ignores `db.properties`. Keep that file private and out of any ZIP you share.
 
 ### Compile and launch
 
@@ -36,7 +36,7 @@ After the connection succeeds, start the console application.
 java -cp "out;lib/*" Main
 ```
 
-Choose option 7 in the registration menu to continue to parking.
+Choose **7** in Admin to enter Parking. Parking **9** returns to Admin and keeps all active tickets. Admin **8** closes the program.
 
 ### Check all three modules on macOS or Linux
 
@@ -68,7 +68,7 @@ The combined code compiled and passed the parking and billing tests on JDK 21 an
 | Failed history write | Forcing the final insert to fail left the vehicle parked. The transaction left zero new ticket, payment or history rows. |
 | Restart | Three completed visits and Rs. 250 remained visible after restarting the application. Another visit reused the display ID T1 with a new database ID and raised the total to Rs. 350. |
 
-Active tickets and occupied spaces are held in memory. Complete the visit before closing the application to save it. Parking option 9 currently exits the application even though it says **Back**. A vehicle with saved visits cannot be removed, even if the message mentions only a linked customer.
+Active tickets and occupied spaces are held in memory. Complete the visit before closing the application to save it. Admin blocks removal while a vehicle is parked. MySQL protects vehicles linked to customers or completed visits. The registry explains which link blocked deletion when MySQL reports the constraint name.
 
 ## Member 2 · Concurrent parking gates
 

@@ -1,0 +1,4 @@
+# Copy this file to db.properties in the project folder. Keep your copy private.
+url=jdbc:mysql://localhost:3306/smart_parking
+username=
+password=

@@ -61,14 +61,26 @@ public class VehicleRegistry {
 
     public boolean removeVehicle(String registrationNumber) {
         if (isBlank(registrationNumber)) {
+            System.out.println("Enter a registration number.");
             return false;
         }
 
         try {
-            return vehicleRepository.delete(registrationNumber);
+            if (!vehicleRepository.delete(registrationNumber)) {
+                System.out.println("Vehicle not found.");
+                return false;
+            }
+            return true;
         } catch (SQLIntegrityConstraintViolationException e) {
-            System.out.println(
-                    "Cannot remove this vehicle because a customer is linked to it.");
+            // MySQL reports the name of the foreign key that blocked the delete.
+            String reason = e.getMessage();
+            if (reason != null && reason.contains("fk_parking_ticket_vehicle")) {
+                System.out.println("Cannot remove this vehicle because it has saved parking history.");
+            } else if (reason != null && reason.contains("fk_customer_vehicle")) {
+                System.out.println("Cannot remove this vehicle because a customer is linked to it.");
+            } else {
+                System.out.println("Cannot remove this vehicle because other records refer to it.");
+            }
             return false;
         } catch (SQLException e) {
             System.out.println("Database error: " + e.getMessage());

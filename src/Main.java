@@ -18,12 +18,19 @@ public class Main {
         VehicleRegistry registry = new VehicleRegistry();
         Admin admin = new Admin(1, "ParkingAdmin");
 
+        // Both menus share the same lot and active tickets for the whole session.
+        ParkingLot parkingLot = new ParkingLot("Smart Parking Lot");
+        parkingLot.addFloor(new ParkingFloor(1));
+        parkingLot.addFloor(new ParkingFloor(2));
+        ParkingManager parkingManager = new ParkingManager(parkingLot);
+        ParkingHistory history = new ParkingHistory();
+
         Scanner sc = new Scanner(System.in);
 
         String menuError = "Invalid menu choice. Enter a valid number.";
         Integer choice;
 
-        do {
+        while (true) {
 
             System.out.println("\n===== ADMIN MENU =====");
             System.out.println("1. Register Vehicle");
@@ -33,6 +40,7 @@ public class Main {
             System.out.println("5. Search Vehicle");
             System.out.println("6. Remove Vehicle");
             System.out.println("7. Continue to Parking Module");
+            System.out.println("8. Exit Application");
             System.out.print("Enter Choice: ");
 
             if (!sc.hasNextLine()) return;
@@ -130,15 +138,23 @@ public class Main {
                     System.out.print("Enter Registration Number: ");
                     String remove = sc.nextLine();
 
-                    admin.removeVehicle(registry, remove);
+                    if (parkingManager.searchParkedVehicle(remove) != null) {
+                        System.out.println("Cannot remove a parked vehicle. Complete its exit first.");
+                    } else {
+                        admin.removeVehicle(registry, remove);
+                    }
 
                     break;
 
                 case 7:
 
-                    System.out.println("Continuing to Parking Module...");
-
+                    showParkingMenu(sc, registry, parkingManager, history);
                     break;
+
+                case 8:
+                    System.out.println("Exiting application.");
+                    sc.close();
+                    return;
 
                 default:
 
@@ -146,20 +162,15 @@ public class Main {
 
             }
 
-        } while (choice == null || choice != 7);
+        }
+    }
 
-        System.out.println("\n--- Initializing Parking Lot ---");
-
-        ParkingLot parkingLot = new ParkingLot("Smart Parking Lot");
-        parkingLot.addFloor(new ParkingFloor(1));
-        parkingLot.addFloor(new ParkingFloor(2));
-
-        ParkingManager parkingManager = new ParkingManager(parkingLot);
-        ParkingHistory history = new ParkingHistory();
-
+    private static void showParkingMenu(Scanner sc, VehicleRegistry registry,
+                                        ParkingManager parkingManager, ParkingHistory history) {
+        String menuError = "Invalid menu choice. Enter a valid number.";
         Integer parkingChoice;
 
-        do {
+        while (true) {
 
             System.out.println("\n===== PARKING MENU =====");
             System.out.println("1. Park Vehicle");
@@ -339,8 +350,8 @@ public class Main {
 
                 case 9:
 
-                    System.out.println("Returning...");
-                    break;
+                    System.out.println("Returning to the admin menu.");
+                    return;
 
                 default:
 
@@ -348,8 +359,6 @@ public class Main {
 
             }
 
-        } while (parkingChoice == null || parkingChoice != 9);
-
-        sc.close();
+        }
     }
 }
