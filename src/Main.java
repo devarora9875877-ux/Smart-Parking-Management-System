@@ -1,3 +1,5 @@
+import java.sql.SQLException;
+import java.time.LocalDateTime;
 import java.util.Scanner;
 
 public class Main {
@@ -16,12 +18,19 @@ public class Main {
         VehicleRegistry registry = new VehicleRegistry();
         Admin admin = new Admin(1, "ParkingAdmin");
 
+        // Both menus share the same lot and active tickets for the whole session.
+        ParkingLot parkingLot = new ParkingLot("Smart Parking Lot");
+        parkingLot.addFloor(new ParkingFloor(1));
+        parkingLot.addFloor(new ParkingFloor(2));
+        ParkingManager parkingManager = new ParkingManager(parkingLot);
+        ParkingHistory history = new ParkingHistory();
+
         Scanner sc = new Scanner(System.in);
 
-        String menuError = "Invalid choice. Enter a number from 1 to 7.";
+        String menuError = "Invalid menu choice. Enter a valid number.";
         Integer choice;
 
-        do {
+        while (true) {
 
             System.out.println("\n===== ADMIN MENU =====");
             System.out.println("1. Register Vehicle");
@@ -31,6 +40,7 @@ public class Main {
             System.out.println("5. Search Vehicle");
             System.out.println("6. Remove Vehicle");
             System.out.println("7. Continue to Parking Module");
+            System.out.println("8. Exit Application");
             System.out.print("Enter Choice: ");
 
             if (!sc.hasNextLine()) return;
@@ -128,15 +138,23 @@ public class Main {
                     System.out.print("Enter Registration Number: ");
                     String remove = sc.nextLine();
 
-                    admin.removeVehicle(registry, remove);
+                    if (parkingManager.searchParkedVehicle(remove) != null) {
+                        System.out.println("Cannot remove a parked vehicle. Complete its exit first.");
+                    } else {
+                        admin.removeVehicle(registry, remove);
+                    }
 
                     break;
 
                 case 7:
 
-                    System.out.println("Continuing to Parking Module...");
-
+                    showParkingMenu(sc, registry, parkingManager, history);
                     break;
+
+                case 8:
+                    System.out.println("Exiting application.");
+                    sc.close();
+                    return;
 
                 default:
 
@@ -144,20 +162,15 @@ public class Main {
 
             }
 
-        } while (choice == null || choice != 7);
+        }
+    }
 
-        System.out.println("\n--- Initializing Parking Lot ---");
-
-        ParkingLot parkingLot = new ParkingLot("Smart Parking Lot");
-        parkingLot.addFloor(new ParkingFloor(1));
-        parkingLot.addFloor(new ParkingFloor(2));
-
-        ParkingManager parkingManager = new ParkingManager(parkingLot);
-        ParkingHistory history = new ParkingHistory();
-
+    private static void showParkingMenu(Scanner sc, VehicleRegistry registry,
+                                        ParkingManager parkingManager, ParkingHistory history) {
+        String menuError = "Invalid menu choice. Enter a valid number.";
         Integer parkingChoice;
 
-        do {
+        while (true) {
 
             System.out.println("\n===== PARKING MENU =====");
             System.out.println("1. Park Vehicle");
@@ -166,7 +179,9 @@ public class Main {
             System.out.println("4. Display Active Tickets");
             System.out.println("5. Display Parking Status");
             System.out.println("6. Display Parking History");
-            System.out.println("7. Back");
+            System.out.println("7. Display Total Revenue");
+            System.out.println("8. Filter History by Vehicle Type");
+            System.out.println("9. Back");
             System.out.print("Enter Choice: ");
 
             if (!sc.hasNextLine()) return;
@@ -235,69 +250,57 @@ public class Main {
 
                     System.out.print("Enter Registration Number: ");
                     String exitNo = sc.nextLine();
+                    ParkingTicket activeTicket = parkingManager.searchParkedVehicle(exitNo);
 
-                    ParkingTicket completedTicket = parkingManager.exitVehicle(exitNo);
-
-                    if (completedTicket != null) {
-
-                        completedTicket.displayTicketDetails();
-
-                        try {
-
-                            InputValidator validator = new InputValidator();
-
-                            String vehicleNumber = completedTicket.getVehicle().getRegistrationNumber();
-
-                            String vehicleType = completedTicket.getVehicle().getVehicleType();
-
-                            int hours = (int) Math.ceil(completedTicket.getParkingDurationMinutes() / 60.0);
-
-                            if (hours <= 0)
-                                hours = 1;
-
-                            if (!validator.isValidVehicleNumber(vehicleNumber))
-                                throw new ParkingException("Invalid Vehicle Number");
-
-                            if (!validator.isValidVehicleType(vehicleType))
-                                throw new ParkingException("Invalid Vehicle Type");
-
-                            if (!validator.isValidHours(hours))
-                                throw new ParkingException("Invalid Hours");
-
-                            Billing bill = new Billing(vehicleNumber, hours);
-
-                            bill.generateBill(vehicleType);
-
-                            double amount = bill.getTotalAmount();
-
-                            System.out.print("Enter Payment Method (UPI/Cash/Card): ");
-                            String method = sc.nextLine();
-
-                            Payment payment = new Payment(amount, method);
-
-                            payment.makePayment();
-
-                            payment.displayPayment();
-
-                            history.addRecord(vehicleNumber,
-                                    vehicleType,
-                                    hours,
-                                    amount);
-
-                        }
-
-                        catch (ParkingException e) {
-
-                            System.out.println(e.getMessage());
-
-                        }
-
+                    if (activeTicket == null) {
+                        System.out.println("Vehicle not parked.");
+                        break;
                     }
 
-                    else {
+                    try {
+                        InputValidator validator = new InputValidator();
+                        String vehicleNumber = activeTicket.getVehicle().getRegistrationNumber();
+                        String vehicleType = activeTicket.getVehicle().getVehicleType();
+                        LocalDateTime exitTime = LocalDateTime.now();
 
-                        System.out.println("Vehicle not parked.");
+                        if (!validator.isValidVehicleNumber(vehicleNumber)) {
+                            throw new ParkingException("Invalid vehicle number. Please check the registered vehicle.");
+                        }
+                        if (!validator.isValidVehicleType(vehicleType)) {
+                            throw new ParkingException("Invalid vehicle type. Only Car and Bike are supported.");
+                        }
 
+                        int hours = Billing.calculateBillableHours(
+                                activeTicket.getEntryTime(), exitTime);
+                        Billing bill = new Billing(vehicleNumber, hours);
+                        bill.generateBill(vehicleType);
+
+                        System.out.print("Enter Payment Method (UPI/Cash/Card): ");
+                        String method = sc.nextLine();
+                        Payment payment = new Payment(bill.getTotalAmount(), method);
+                        payment.validate();
+
+                        // Save ticket, payment, and history together before confirming payment or exit.
+                        PaymentRepository paymentRepository = new PaymentRepository();
+                        paymentRepository.savePayment(activeTicket, exitTime, hours, payment);
+
+                        payment.makePayment();
+                        payment.displayPayment();
+
+                        ParkingTicket completedTicket = parkingManager.exitVehicle(exitNo, exitTime);
+                        if (completedTicket != null) {
+                            System.out.println("Vehicle exit completed and history saved.");
+                            completedTicket.displayTicketDetails();
+                        }
+                    }
+                    catch (ParkingException e) {
+                        System.out.println("Operation failed: " + e.getMessage());
+                        System.out.println("Payment was not confirmed. The vehicle remains parked.");
+                    }
+                    catch (SQLException e) {
+                        System.out.println("Database error: " + e.getMessage());
+                        System.out.println("Payment was not confirmed and no history was saved.");
+                        System.out.println("The vehicle remains parked. Please try again after fixing the database.");
                     }
 
                     break;
@@ -316,15 +319,39 @@ public class Main {
 
                 case 6:
 
-                    history.displayHistory();
-
+                    try {
+                        history.displayHistory();
+                    } catch (SQLException e) {
+                        System.out.println("Could not load parking history: " + e.getMessage());
+                    }
                     break;
 
                 case 7:
 
-                    System.out.println("Returning...");
-
+                    try {
+                        history.displayTotalRevenue();
+                    } catch (SQLException e) {
+                        System.out.println("Could not load revenue report: " + e.getMessage());
+                    }
                     break;
+
+                case 8:
+
+                    System.out.print("Enter Vehicle Type (Car/Bike): ");
+                    String historyType = sc.nextLine();
+                    try {
+                        history.displayHistoryByVehicleType(historyType);
+                    } catch (ParkingException e) {
+                        System.out.println("Invalid filter: " + e.getMessage());
+                    } catch (SQLException e) {
+                        System.out.println("Could not load filtered history: " + e.getMessage());
+                    }
+                    break;
+
+                case 9:
+
+                    System.out.println("Returning to the admin menu.");
+                    return;
 
                 default:
 
@@ -332,8 +359,6 @@ public class Main {
 
             }
 
-        } while (parkingChoice == null || parkingChoice != 7);
-
-        sc.close();
+        }
     }
 }

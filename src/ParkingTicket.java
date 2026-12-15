@@ -6,7 +6,8 @@ public class ParkingTicket {
     private Vehicle vehicle;
     private ParkingSlot parkingSlot;
     private LocalDateTime entryTime;
-    private LocalDateTime exitTime;
+    // A thread holding a ticket can see when another gate completes the visit.
+    private volatile LocalDateTime exitTime;
 
     public ParkingTicket(String ticketId, Vehicle vehicle, ParkingSlot parkingSlot,
                          LocalDateTime entryTime) {

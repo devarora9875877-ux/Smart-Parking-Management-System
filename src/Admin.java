@@ -65,9 +65,6 @@ public class Admin {
     public void removeVehicle(VehicleRegistry registry, String registrationNumber) {
         if (registry.removeVehicle(registrationNumber)) {
             System.out.println("Vehicle removed successfully.");
-        } else {
-            System.out.println(
-                    "Vehicle was not removed. It may not exist or may be linked to a customer.");
         }
     }
 }

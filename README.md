@@ -14,13 +14,13 @@ SHOW TABLES;
 exit
 ```
 
-The script creates and selects the `smart_parking` database and creates the `vehicles` and `customers` tables. Alternatively, open the script in MySQL Workbench and execute the entire file.
+The script creates and selects the `smart_parking` database and creates the `vehicles`, `customers`, `parking_tickets`, `payments`, and `parking_history` tables. Alternatively, open the script in MySQL Workbench and execute the entire file.
 
 ### Configure the driver and login
 
 1. Check for a MySQL Connector/J JAR in `lib/`. If missing, [download Connector/J](https://dev.mysql.com/downloads/connector/j/), choose the platform-independent archive, extract it and copy the `mysql-connector-j-*.jar` file into `lib/`. In VS Code, check **Java Projects > Referenced Libraries** for the JAR.
-2. For local testing, replace `YOUR_USERNAME` and `YOUR_PASSWORD` in `src/DatabaseConnection.java` with your local MySQL login. The default server is `localhost:3306`. The application and `ConnectionTest` both call `DatabaseConnection.getConnection()`. Leave `ConnectionTest.java` unchanged. The current code does not read `db.properties`.
-3. **Restore both placeholders before staging.** Review the file in Source Control to ensure no local credentials are included.
+2. Make a copy of `db.properties.example` named `db.properties` beside the README. Enter your local MySQL username and password in that copy. Change the URL only if you use a different server, port or database. In a properties file, write each literal backslash as two backslashes.
+3. Run Java from the project folder. Both `ConnectionTest` and the application use `DatabaseConnection.getConnection()`. Git ignores `db.properties`. Keep that file private and out of any ZIP you share.
 
 ### Compile and launch
 
@@ -36,17 +36,102 @@ After the connection succeeds, start the console application.
 java -cp "out;lib/*" Main
 ```
 
-Choose option 7 in the registration menu to continue to parking.
+Choose **7** in Admin to enter Parking. Parking **9** returns to Admin and keeps all active tickets. Admin **8** closes the program.
+
+### Check all three modules on macOS or Linux
+
+Run these commands from the project folder with JDK 21. The first three programs work without a database.
+
+```sh
+javac --release 21 -cp "lib/*" -d out src/*.java tests/*.java
+java -cp "out:lib/*" Member2Tests
+java -cp "out:lib/*" ParkingSimulation
+java -cp "out:lib/*" Member3Tests
+```
+
+After setting up the database and login above, run the connection check and the full menu.
+
+```sh
+java -cp "out:lib/*" ConnectionTest
+java -cp "out:lib/*" Main
+```
+
+### Local integration results
+
+The combined code compiled and passed the parking and billing tests on JDK 21 and 27. The console workflow ran on JDK 27 with an isolated MariaDB 11.4.5 server, the project SQL and MySQL Connector/J. JDK 21 also read the saved history. The team's own MySQL login still needs verification.
+
+| Check | Observed result |
+| --- | --- |
+| Parking and billing | Two gates competed for the last car space. One succeeded. A visit of one hour and one second used two billable hours. The ticket kept the exact time used for billing. |
+| Gate simulation | On each JDK, 100 offline runs and a run using the shared registry produced three distinct tickets and spaces for four requests. A separate stress test repeated the race for the last car space 250 times with ten gates. Only one gate succeeded each time. |
+| Registration and payment | Registered two cars, one bike and a customer. A duplicate registration was rejected. An invalid payment kept the car parked. UPI, cash and card payments completed three visits and released all 12 spaces. |
+| Failed history write | Forcing the final insert to fail left the vehicle parked. The transaction left zero new ticket, payment or history rows. |
+| Restart | Three completed visits and Rs. 250 remained visible after restarting the application. Another visit reused the display ID T1 with a new database ID and raised the total to Rs. 350. |
+
+Active tickets and occupied spaces are held in memory. Complete the visit before closing the application to save it. Admin blocks removal while a vehicle is parked. MySQL protects vehicles linked to customers or completed visits. The registry explains which link blocked deletion when MySQL reports the constraint name.
+
+## Member 2 · Concurrent parking gates
+
+Run the demo from the project root with a JDK. The default run uses two sample cars and one bike in a fresh one-floor lot. It works offline.
+
+```sh
+javac -d out src/*.java
+java -cp out ParkingSimulation
+```
+
+To use **three distinct existing registrations**, complete the MySQL setup above and substitute three real plates in the command for your operating system.
+
+```sh
+# macOS or Linux
+java -cp "out:lib/*" ParkingSimulation PB01AB1234 PB02AB1234 PB03AB1234
+
+# Windows PowerShell
+java -cp "out;lib/*" ParkingSimulation PB01AB1234 PB02AB1234 PB03AB1234
+```
+
+The simulation looks up the three vehicles through `VehicleRegistry.searchVehicle()` before starting the threads. This uses Member 1's `VehicleRepository` and `DatabaseConnection`. Missing or repeated registrations stop the demo. A failed lookup due to a database error also stops it. The demo only reads registration data. Active tickets, slot occupancy and the ticket counter live in memory for one run while the team decides on MySQL persistence.
+
+### What the demo checks
+
+Four `ParkingGate` tasks wait together at a `CyclicBarrier`. The executor provides four threads so every task can reach that barrier. Gates 1 and 2 request the first vehicle. Gates 3 and 4 request the other two vehicles.
+
+All gates use **one ParkingManager for the lot**. Its synchronized `parkVehicle` method holds the same lock from the duplicate check through slot selection, parking, ticket creation and counter update. The next gate therefore sees the previous booking. Exit and active ticket lookups use the same lock. This protects gates sharing that manager in one Java process.
+
+One possible run looks like this. Gate order in the printout follows submission order. Either of the first two gates can win, and ticket numbers depend on which thread entered the manager first.
+
+```text
+Gate 1 | PB01AB1234 | T1 | F1-01
+Gate 2 | PB01AB1234 | rejected
+Gate 3 | PB02AB1234 | T3 | F1-02
+Gate 4 | PB03AB1234 | T2 | F1-04
+PASS: 4 requests, 3 unique tickets, 3 occupied slots, 1 duplicate rejected.
+```
+
+Each `Future.get()` returns that gate's result. The simulation checks unique ticket and slot IDs, the vehicle in each slot, the manager's active ticket for each successful plate and the occupied count. A mismatch throws an exception. Repeating the demo should always give the same PASS totals.
+
+### Parking checklist
+
+Use a fresh two-floor lot with one manager for the following checks. With the console, register vehicles first, then enter the parking menu. Constructor checks can be run directly from a Java scratch file.
+
+| Case | Action | Expected result |
+| --- | --- | --- |
+| Normal entry | Park one car and one bike. | T1 uses F1-01 and T2 uses F1-04. Ten spaces remain. |
+| Bad inputs | Construct floor 0 or -1, a blank slot ID, or a slot of type Truck. Try adding floor 1 twice. | Invalid constructors throw `IllegalArgumentException`. Adding a duplicate floor returns false. |
+| Invalid vehicle | Pass null or an unsupported vehicle type to the manager. Try a bike in a car slot or a second car in an occupied slot. | The manager returns null or the slot returns false. Occupancy stays unchanged. |
+| Duplicate | Submit the same plate twice, varying case or surrounding spaces. | Only one ticket is active for that plate. |
+| Capacity | Park six cars, then attempt a seventh. Fill all six bike spaces and try another bike. | Car four gets F2-01. Car seven fails even with bike spaces free. At 12 occupied, another bike fails too. |
+| Exit and reuse | Exit a parked car, exit it again, then park another car with only that space free. | The first exit records the time. The second returns null. The new ticket uses the freed space and the old ticket still identifies the original car. |
+| Simultaneous gates | Run `ParkingSimulation` several times. | Exactly one of gates 1 and 2 is rejected. Each successful ticket has a unique space and the run prints PASS. |
 
 ---
 
-> The following notes, menu examples and tests describe the earlier Evaluation 1 version. The current registry stores vehicles and customers in MySQL.
+> The Member 2 notes and sample output below describe the original parking-module evaluation. The current vehicle registry stores vehicles and customers in MySQL. Member 3's current billing, payment, and history behavior is documented in the section near the end of this README.
 
 ## Member 2 · Parking Management · Evaluation 1
 
 The console application starts with two floors. Each floor has three car slots and three bike slots. You can register a vehicle, park it, look up its active ticket, record its exit, and see the current occupancy.
 
-`src` contains Member 2’s six Java files. The program uses the `Vehicle`, `Car`, and `Bike` classes from Member 1. While `VehicleRegistry` is pending, `Main` keeps registrations in a temporary `ArrayList<Vehicle>`. Member 3 will use the completed ticket for billing and history. All data for this evaluation lives in memory and resets when the program closes.
+The `ParkingManager` keeps currently active parking tickets in memory. Member 3 saves completed tickets, payments, and history to MySQL after a successful payment simulation. Vehicle and customer records are also stored in MySQL.
 
 ## How the classes work
 
@@ -159,19 +244,17 @@ The manager connects the parking layout with the list of tickets for vehicles cu
 | Variable | Meaning |
 | --- | --- |
 | `parkingLot`, `manager` | The single lot and the manager that handles parking and tickets. |
-| `registeredVehicles` | Temporary list of all registered vehicles. A vehicle stays registered after it exits. |
+| `registry` | `VehicleRegistry` used to register and look up vehicle records in MySQL. A registered vehicle stays registered after it exits. |
 | `scanner` | The single `Scanner` for all console input. |
-| `running`, `choice` | The menu loop flag and the selected menu number. Option 8 sets `running` to `false`. |
+| `choice`, `parkingChoice` | The selected option in the admin menu and parking menu. Option 7 enters the parking menu; option 9 returns from it. |
 | `type`, `registrationNumber`, `brand`, `vehicleName` | Registration input. Brand is the maker, such as Toyota. Vehicle name is the model, such as Fortuner. |
 
 | Method | What it does |
 | --- | --- |
 | `main(args)` | Creates the lot, adds floors 1 and 2, creates the manager and scanner, and starts the menu. It handles the input stream ending and then closes the scanner. |
-| `runMenu()` | Uses a `while` loop and a traditional `switch`. It catches `NumberFormatException` for blank, nonnumeric, or oversized numeric input. The `default` case handles numbers outside 1–8. |
-| `displayMenu()` | Prints the eight options. |
-| `registerVehicle()` | Reads and validates the form, prevents duplicate registration numbers, and creates a `Car` or `Bike` through Member 1’s constructor. |
-| `displayRegisteredVehicles()` | Loops over the registration list and displays each vehicle. |
-| `findRegisteredVehicle()` | Searches that list with `equalsIgnoreCase()`. |
+| `main(args)` | Uses two console menus. It catches invalid numeric menu input and routes vehicle and parking actions to the relevant classes. |
+| Admin menu options | Register, display, search, or remove vehicles and register customers through `Admin` and `VehicleRegistry`. |
+| Parking menu options | Park/search/exit vehicles, show occupancy, show saved history, show total revenue, and filter history by vehicle type. |
 | `parkRegisteredVehicle()` | Resolves a registration to a `Vehicle`, handles an already parked vehicle, then calls the manager. |
 | `exitParkedVehicle()`, `searchParkedVehicle()` | Read a registration number, call the manager, and display the returned ticket or a message. |
 | `readText()` | Prints a prompt, reads a complete line, and trims surrounding whitespace. This also lets the user enter a model name with spaces. |
@@ -263,7 +346,91 @@ Compiled all six classes with JDK 21 and temporary test definitions matching the
 
 Additional checks passed for duplicate floors, blank registration details, an unsupported registration type, parking an unregistered vehicle, and trying to overwrite an occupied slot.
 
-**Pending team verification:** Compile with Member 1’s actual `Vehicle`, `Car`, and `Bike` files, then verify the final registry lookup and display, fee calculation, and history recording. `VehicleRegistry`, `Billing`, and `ParkingHistory` were unavailable for these integration tests.
+The test table above is retained from the original Member 2 evaluation. Billing, payment, and history checks for the current source are listed in the Member 3 test section below. The actual MySQL vehicle-registry workflow still needs to be checked against the team's configured server.
+
+## Member 3 · Billing, Payment, and History
+
+### Billing rules
+
+- Car parking costs **Rs. 100 per billed hour**.
+- Bike parking costs **Rs. 50 per billed hour**.
+- Every started hour is charged as a full hour. A stay shorter than one hour has a one-hour minimum. Exactly 60 minutes is one hour; 60 minutes and one second is two hours.
+- Billing rejects blank vehicle numbers, unsupported vehicle types, and zero or negative hours. Only `Car` and `Bike` are supported.
+
+`Billing.calculateBillableHours(entryTime, exitTime)` applies the rounding rule. `Billing` checks the vehicle number and positive hours. `RateCalculator` validates the vehicle type and returns the correct rate multiplied by the billed hours. Invalid billing input throws `ParkingException` instead of producing a zero bill.
+
+### Payment simulation and error handling
+
+Only `UPI`, `Cash`, and `Card` are accepted (case-insensitive). The amount must be a finite positive number. `InputValidator` checks for `null` before using text methods, so invalid input returns `false` instead of causing a `NullPointerException`.
+
+Payment is **only a simulation**. The application does not connect to a payment gateway and does not transfer real money. A `Payment` starts with status `Pending`. `Main` validates it, saves the completed ticket/payment/history transaction, and only then calls `makePayment()` to mark it `Successful`. If validation or the database transaction fails, the payment remains pending, no history row is committed, and the vehicle remains in the active parking list.
+
+### MySQL tables and repository classes
+
+The current SQL script creates these Member 3 tables:
+
+| Table | Purpose and key |
+| --- | --- |
+| `parking_tickets` | One completed visit per row. `id` is an auto-increment primary key; `registration_number` links to `vehicles`. It stores the ticket reference, slot, entry/exit times, billed hours, and total amount. |
+| `payments` | One payment per ticket. `ticket_id` is a unique foreign key to `parking_tickets.id`. It stores amount, method, status, and payment timestamp. |
+| `parking_history` | One history row per ticket. `ticket_id` is a unique foreign key to the same `parking_tickets.id`. |
+
+`PaymentRepository` uses the existing `DatabaseConnection.getConnection()` method. It inserts the completed ticket, payment, and history record on one connection and commits them together. If any insert fails, it rolls back the transaction. `HistoryRepository` reads the saved history, filters it by `Car` or `Bike`, and calculates total simulated revenue. `ParkingHistory` displays those repository results. There is no second connection helper.
+
+The database ticket key is the auto-increment `parking_tickets.id`. The displayed ticket reference such as `T1` is not used as the foreign key, because the in-memory ticket counter restarts when the application restarts. This keeps payment and history linked to the exact saved visit even when display references repeat.
+
+**Team integration note:** The supplied archive had no ticket/payment/history schema and no evidence of agreed table names from Members 1 and 2. This implementation uses the names and keys listed above. Confirm these names and the `vehicles.registration_number` foreign key with the team before merging with their branches.
+
+### Reports and menu options
+
+The parking menu now includes:
+
+- **Display Parking History** — shows completed visits from MySQL, including payment method and status.
+- **Display Total Revenue** — sums amounts from successful simulated payments.
+- **Filter History by Vehicle Type** — displays only `Car` or `Bike` visits.
+
+Because reports read from MySQL each time, completed history and revenue remain available after the application is closed and restarted. Active parking tickets are still held in memory; an application restart does not restore vehicles that were parked but had not completed payment and exit.
+
+### Member 3 tests
+
+Compile the project and the simple test driver from the project root:
+
+```powershell
+New-Item -ItemType Directory -Force out | Out-Null
+javac -cp "lib/*" -d out src/*.java tests/*.java
+java -cp "out;lib/*" Member3Tests
+```
+
+The test driver checks null-safe validation, valid/invalid payment inputs, unsupported vehicle types, positive hours, vehicle rates, and partial-hour boundaries. It is a plain Java `main` class, so no test framework is needed. To exercise a database failure as well, run:
+
+```powershell
+java -cp "out;lib/*" Member3Tests --test-db-failure
+```
+
+That optional check uses a unique, unregistered test vehicle. It expects the save to fail and verifies that the payment remains `Pending` and the ticket remains active. It can pass when the server is unreachable or when the configured schema correctly rejects the unregistered vehicle.
+
+**Member 3 test results**
+
+| Check | Observed result |
+| --- | --- |
+| Compile all source and test classes with JDK 21 | Passed. |
+| `Member3Tests` | Passed: 32 checks, including under one hour, exactly one hour, and just over one hour. |
+| `Member3Tests --test-db-failure` | All 36 checks passed. The isolated database rejected an unregistered vehicle through its foreign key. Payment stayed pending and the ticket stayed active. |
+| Successful MySQL save and restart | Pending on the team's MySQL server. See the local integration results above for the MariaDB run. |
+
+To repeat the persistence check on MySQL, run `database/smart_parking.sql` and configure the existing `DatabaseConnection` with local credentials. After a successful simulated payment, close and restart the application and choose **Display Parking History** or **Display Total Revenue** to verify that the saved rows remain.
+
+### Simple viva explanations
+
+| Question | Easy answer |
+| --- | --- |
+| Why do we round up parking hours? | We charge for every started hour. This means 30 minutes costs one hour and 61 minutes costs two hours. |
+| Why does `RateCalculator` throw `ParkingException`? | An unsupported vehicle type or invalid hour count must be rejected, not silently billed as zero. |
+| Why is payment initially `Pending`? | The database save must finish first. Only after the transaction commits does the application show simulated success. |
+| Why use a database transaction? | The ticket, payment, and history rows belong together. If one insert fails, rollback prevents a partial record. |
+| Is this a real payment gateway? | No. UPI, Cash, and Card are labels for a payment simulation; no money is transferred. |
+| How does the report calculate revenue? | SQL adds the amounts of rows whose payment status is `SUCCESSFUL`. |
+| Why does the database use `parking_tickets.id`? | It is unique across application restarts and is the foreign key used by both payment and history rows. |
 
 ## Expected viva questions
 
@@ -287,5 +454,5 @@ Additional checks passed for duplicate floors, blank registration details, an un
 | 16. Where is method overriding used? | `Car` and `Bike` each implement `Vehicle.getVehicleType()` with their own return value. |
 | 17. Where is composition used? | A floor contains six slot objects. A lot groups floor objects. |
 | 18. What happens when the user types letters for the menu choice? | `Integer.parseInt()` throws `NumberFormatException`. The catch block shows an error and the loop asks again. |
-| 19. What does `break` do in the menu? | It ends the current `switch` case. The `while` loop continues unless option 8 has set `running` to `false`. |
-| 20. What happens to the data when the program closes? | The lists and objects are in memory, so the next run starts empty. Persistent storage is planned for Evaluation 2. |
+| 19. What does `break` do in the menu? | It ends the current `switch` case. The menu loop then asks for another choice. |
+| 20. What happens to the data when the program closes? | Vehicle/customer records and completed ticket/payment/history records are stored in MySQL. Active parking tickets are in memory and are not restored after a restart. |

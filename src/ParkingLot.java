@@ -25,7 +25,6 @@ public class ParkingLot {
     }
 
     public ArrayList<ParkingFloor> getFloors() {
-        // A copy keeps callers from bypassing addFloor's duplicate check.
         return new ArrayList<ParkingFloor>(floors);
     }
 

@@ -3,6 +3,9 @@ public class ParkingFloor {
     private ParkingSlot[][] slots;
 
     public ParkingFloor(int floorNumber) {
+        if (floorNumber < 1) {
+            throw new IllegalArgumentException("Floor number must be positive.");
+        }
         this.floorNumber = floorNumber;
         slots = new ParkingSlot[2][3];
         int slotNumber = 1;
@@ -28,7 +31,11 @@ public class ParkingFloor {
     }
 
     public ParkingSlot[][] getSlots() {
-        return slots;
+        ParkingSlot[][] copy = new ParkingSlot[slots.length][];
+        for (int row = 0; row < slots.length; row++) {
+            copy[row] = slots[row].clone();
+        }
+        return copy;
     }
 
     public ParkingSlot findAvailableSlot(String vehicleType) {

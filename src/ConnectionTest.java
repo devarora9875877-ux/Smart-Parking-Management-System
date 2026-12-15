@@ -1,17 +1,12 @@
-import java.sql.*;
+import java.sql.Connection;
+import java.sql.SQLException;
 
 public class ConnectionTest {
     public static void main(String[] args) {
-        String url = "jdbc:mysql://localhost:3306/smart_parking";
-        String username = "YOUR_USERNAME";
-        String password = "YOUR_PASSWORD";
-
-        try {
-            Connection conn = DatabaseConnection.getConnection();
-            System.out.println("Connection Established...");
-            conn.close();
+        try (Connection connection = DatabaseConnection.getConnection()) {
+            System.out.println("Connected to database: " + connection.getCatalog());
         } catch (SQLException e) {
-            System.out.println("ERROR: " + e.getMessage());
+            System.out.println("Connection failed: " + e.getMessage());
         }
     }
 }
